@@ -63,7 +63,7 @@ const ERC20_ABI = [
 ] as const;
 
 export function SwapCard() {
-  const { address, isConnected, chainId } = useAccount();
+  const { address, isConnected, chainId, isReconnecting } = useAccount();
   const { connect } = useConnect();
   const { disconnect } = useDisconnect();
   const { sendTransaction: sendSwapTx, isPending: isSending, data: swapTxHash } = useSendTransaction();
@@ -273,7 +273,11 @@ export function SwapCard() {
         <h2 className="text-xl font-bold text-white mb-6">Swap</h2>
 
         {/* Connect Wallet */}
-        {!isConnected ? (
+        {isReconnecting ? (
+          <div className="flex items-center justify-center py-3">
+            <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : !isConnected ? (
           <button
             onClick={() => connect({ connector: injected() })}
             className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-xl transition"

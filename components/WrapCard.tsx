@@ -25,7 +25,7 @@ const ERC20_ABI = [
 ] as const;
 
 export function WrapCard() {
-  const { address, isConnected } = useAccount();
+  const { address, isConnected, isReconnecting } = useAccount();
   const { sendTransaction, isPending, data: txHash } = useSendTransaction();
 
   const [mode, setMode] = useState<"wrap" | "unwrap">("wrap");
@@ -138,7 +138,11 @@ export function WrapCard() {
         </button>
       </div>
 
-      {!isConnected ? (
+      {isReconnecting ? (
+        <div className="flex items-center justify-center py-4">
+          <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : !isConnected ? (
         <p className="text-gray-400 text-center py-4">
           Connect wallet to wrap/unwrap
         </p>
