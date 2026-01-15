@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useAccount, useConnect, useDisconnect, useSendTransaction, useSwitchChain, useBalance, useReadContract, useWaitForTransactionReceipt } from "wagmi";
+import { useAccount, useConnect, useDisconnect, useSendTransaction, useSwitchChain, useReadContract, useWaitForTransactionReceipt } from "wagmi";
 import { injected } from "wagmi/connectors";
-import { parseEther, formatUnits, formatEther, encodeFunctionData } from "viem";
+import { parseUnits, formatUnits, encodeFunctionData } from "viem";
 import {
   generateToken,
   getQuoteWithReferral,
@@ -12,13 +12,21 @@ import {
 } from "@/lib/kuru-flow";
 import { monad } from "@/lib/wagmi";
 
-// Token addresses on Monad mainnet
-const TOKENS = {
-  // Native MON - use 0xEeee... convention for native token
-  MON: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
-  WMON: "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A",
-  USDC: "0x754704Bc059F8C67012fEd69BC8A327a5aafb603",
+// Token configuration
+const TOKEN_CONFIG = {
+  WMON: {
+    address: "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A" as const,
+    symbol: "WMON",
+    decimals: 18,
+  },
+  USDC: {
+    address: "0x754704Bc059F8C67012fEd69BC8A327a5aafb603" as const,
+    symbol: "USDC",
+    decimals: 6,
+  },
 } as const;
+
+type TokenKey = keyof typeof TOKEN_CONFIG;
 
 // Default router address (will be overridden by quote response)
 const DEFAULT_ROUTER_ADDRESS = "0xb3e6778480b2E488385E8205eA05E20060B813cb" as const;
@@ -58,23 +66,32 @@ export function SwapCard() {
   const { address, isConnected, chainId } = useAccount();
   const { connect } = useConnect();
   const { disconnect } = useDisconnect();
-  const { sendTransaction: sendSwapTx, isPending: isSending } = useSendTransaction();
+  const { sendTransaction: sendSwapTx, isPending: isSending, data: swapTxHash } = useSendTransaction();
   const { sendTransaction: sendApproveTx, isPending: isApprovePending, data: approveTxHash } = useSendTransaction();
   const { switchChain, isPending: isSwitching } = useSwitchChain();
 
   // Wait for approval transaction to confirm
-  const { isSuccess: approveConfirmed } = useWaitForTransactionReceipt({
+  const { isSuccess: approveConfirmed, isLoading: approveLoading } = useWaitForTransactionReceipt({
     hash: approveTxHash,
+  });
+
+  // Wait for swap transaction to confirm
+  const { isSuccess: swapConfirmed, isLoading: swapLoading } = useWaitForTransactionReceipt({
+    hash: swapTxHash,
   });
 
   const isWrongNetwork = isConnected && chainId !== monad.id;
 
-  const [tokenIn] = useState(TOKENS.WMON);
-  const [tokenOut] = useState(TOKENS.USDC);
+  // Token selection state
+  const [tokenInKey, setTokenInKey] = useState<TokenKey>("WMON");
+  const [tokenOutKey, setTokenOutKey] = useState<TokenKey>("USDC");
+
+  const tokenIn = TOKEN_CONFIG[tokenInKey];
+  const tokenOut = TOKEN_CONFIG[tokenOutKey];
 
   // Get WMON balance
   const { data: wmonBalanceRaw } = useReadContract({
-    address: TOKENS.WMON,
+    address: TOKEN_CONFIG.WMON.address,
     abi: ERC20_ABI,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
@@ -83,12 +100,16 @@ export function SwapCard() {
 
   // Get USDC balance
   const { data: usdcBalanceRaw } = useReadContract({
-    address: TOKENS.USDC,
+    address: TOKEN_CONFIG.USDC.address,
     abi: ERC20_ABI,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
   });
   const usdcBalance = usdcBalanceRaw as bigint | undefined;
+
+  // Get balance for current input token
+  const tokenInBalance = tokenInKey === "WMON" ? wmonBalance : usdcBalance;
+  const tokenOutBalance = tokenOutKey === "WMON" ? wmonBalance : usdcBalance;
 
   const [amount, setAmount] = useState("");
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
@@ -96,14 +117,15 @@ export function SwapCard() {
   // Get router address from quote, or use default
   const routerAddress = quote?.transaction?.to || DEFAULT_ROUTER_ADDRESS;
 
-  // Check WMON allowance for router
+  // Check allowance for current input token
   const { data: allowanceRaw, refetch: refetchAllowance } = useReadContract({
-    address: TOKENS.WMON,
+    address: tokenIn.address,
     abi: ERC20_ABI,
     functionName: "allowance",
     args: address ? [address, routerAddress as `0x${string}`] : undefined,
   });
   const allowance = allowanceRaw as bigint | undefined;
+
   const [jwtToken, setJwtToken] = useState<string | null>(null);
   const [isLoadingQuote, setIsLoadingQuote] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +153,7 @@ export function SwapCard() {
     fetchToken();
   }, [address]);
 
-  // Fetch quote when amount changes
+  // Fetch quote when amount or tokens change
   useEffect(() => {
     async function fetchQuote() {
       if (!address || !jwtToken || !amount || parseFloat(amount) <= 0) {
@@ -143,11 +165,11 @@ export function SwapCard() {
       setError(null);
 
       try {
-        const amountWei = parseEther(amount).toString();
+        const amountWei = parseUnits(amount, tokenIn.decimals).toString();
         const quoteResponse = await getQuoteWithReferral(
           address,
-          tokenIn,
-          tokenOut,
+          tokenIn.address,
+          tokenOut.address,
           amountWei,
           jwtToken
         );
@@ -165,17 +187,24 @@ export function SwapCard() {
     return () => clearTimeout(debounce);
   }, [address, jwtToken, amount, tokenIn, tokenOut]);
 
-  // Check if approval is needed
-  const amountWei = amount ? parseEther(amount) : BigInt(0);
+  // Parse amount with correct decimals
+  const amountWei = amount ? parseUnits(amount, tokenIn.decimals) : BigInt(0);
   const needsApproval = allowance !== undefined && amountWei > allowance;
-  const insufficientBalance = wmonBalance !== undefined && amountWei > wmonBalance;
+  const insufficientBalance = tokenInBalance !== undefined && amountWei > tokenInBalance;
+
+  // Swap token direction
+  const handleSwapTokens = () => {
+    setTokenInKey(tokenOutKey);
+    setTokenOutKey(tokenInKey);
+    setAmount("");
+    setQuote(null);
+  };
 
   const handleApprove = async () => {
     if (!amount || parseFloat(amount) <= 0 || !routerAddress) return;
     setError(null);
 
     try {
-      // Use viem's encodeFunctionData for proper ABI encoding
       const approveData = encodeFunctionData({
         abi: ERC20_ABI,
         functionName: "approve",
@@ -183,14 +212,14 @@ export function SwapCard() {
       });
 
       console.log("Sending approval tx:", {
-        to: TOKENS.WMON,
+        to: tokenIn.address,
         spender: routerAddress,
         amount: amountWei.toString(),
         data: approveData,
       });
 
       sendApproveTx({
-        to: TOKENS.WMON,
+        to: tokenIn.address,
         data: approveData,
       });
     } catch (err) {
@@ -228,6 +257,13 @@ export function SwapCard() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Swap failed");
     }
+  };
+
+  // Format balance for display
+  const formatBalance = (balance: bigint | undefined, decimals: number) => {
+    if (!balance) return "0";
+    const formatted = parseFloat(formatUnits(balance, decimals));
+    return decimals === 6 ? formatted.toFixed(2) : formatted.toFixed(4);
   };
 
   return (
@@ -282,9 +318,19 @@ export function SwapCard() {
                 <span>You pay</span>
                 <div className="flex items-center gap-2">
                   <span className="text-xs">
-                    Bal: {wmonBalance ? parseFloat(formatEther(wmonBalance)).toFixed(4) : "0"}
+                    Bal: {formatBalance(tokenInBalance, tokenIn.decimals)}
                   </span>
-                  <span>WMON</span>
+                  <button
+                    onClick={() => {
+                      if (tokenInBalance) {
+                        setAmount(formatUnits(tokenInBalance, tokenIn.decimals));
+                      }
+                    }}
+                    className="text-xs text-blue-400 hover:text-blue-300 font-semibold"
+                  >
+                    MAX
+                  </button>
+                  <span className="font-semibold text-white">{tokenIn.symbol}</span>
                 </div>
               </div>
               <input
@@ -296,11 +342,15 @@ export function SwapCard() {
               />
             </div>
 
-            {/* Arrow */}
+            {/* Swap Direction Button */}
             <div className="flex justify-center my-2">
-              <div className="bg-gray-800 p-2 rounded-lg">
+              <button
+                onClick={handleSwapTokens}
+                className="bg-gray-800 p-2 rounded-lg hover:bg-gray-700 transition group"
+                title="Swap direction"
+              >
                 <svg
-                  className="w-5 h-5 text-gray-400"
+                  className="w-5 h-5 text-gray-400 group-hover:text-white transition"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -309,10 +359,10 @@ export function SwapCard() {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     strokeWidth={2}
-                    d="M19 14l-7 7m0 0l-7-7m7 7V3"
+                    d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"
                   />
                 </svg>
-              </div>
+              </button>
             </div>
 
             {/* Output */}
@@ -321,16 +371,16 @@ export function SwapCard() {
                 <span>You receive</span>
                 <div className="flex items-center gap-2">
                   <span className="text-xs">
-                    Bal: {usdcBalance ? parseFloat(formatUnits(usdcBalance, 6)).toFixed(2) : "0"}
+                    Bal: {formatBalance(tokenOutBalance, tokenOut.decimals)}
                   </span>
-                  <span>USDC</span>
+                  <span className="font-semibold text-white">{tokenOut.symbol}</span>
                 </div>
               </div>
               <div className="text-white text-2xl">
                 {isLoadingQuote ? (
                   <span className="text-gray-500">Loading...</span>
                 ) : quote?.status === "success" ? (
-                  formatUnits(BigInt(quote.output), 6) // USDC has 6 decimals
+                  formatUnits(BigInt(quote.output), tokenOut.decimals)
                 ) : (
                   "0.0"
                 )}
@@ -347,13 +397,63 @@ export function SwapCard() {
               <div className="text-red-400 text-sm mb-4 text-center">{error}</div>
             )}
 
+            {/* Transaction Status */}
+            {(approveTxHash || swapTxHash) && (
+              <div className="mb-4 p-3 bg-gray-800 rounded-xl text-sm">
+                {approveTxHash && !swapTxHash && (
+                  <div className="flex items-center gap-2">
+                    {approveLoading ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
+                        <span className="text-yellow-400">Confirming approval...</span>
+                      </>
+                    ) : approveConfirmed ? (
+                      <>
+                        <svg className="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                        </svg>
+                        <span className="text-green-400">Approval confirmed!</span>
+                      </>
+                    ) : null}
+                  </div>
+                )}
+                {swapTxHash && (
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      {swapLoading ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                          <span className="text-blue-400">Confirming swap...</span>
+                        </>
+                      ) : swapConfirmed ? (
+                        <>
+                          <svg className="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                          </svg>
+                          <span className="text-green-400">Swap confirmed!</span>
+                        </>
+                      ) : null}
+                    </div>
+                    <a
+                      href={`https://monadexplorer.com/tx/${swapTxHash}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-300 text-xs"
+                    >
+                      View tx
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Approve / Swap Button */}
             {insufficientBalance ? (
               <button
                 disabled
                 className="w-full bg-gray-700 cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl"
               >
-                Insufficient WMON Balance
+                Insufficient {tokenIn.symbol} Balance
               </button>
             ) : needsApproval ? (
               <button
@@ -361,7 +461,7 @@ export function SwapCard() {
                 disabled={isApprovePending || !amount || parseFloat(amount) <= 0}
                 className="w-full bg-yellow-600 hover:bg-yellow-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl transition"
               >
-                {isApprovePending ? "Approving..." : "Approve WMON"}
+                {isApprovePending ? "Approving..." : `Approve ${tokenIn.symbol}`}
               </button>
             ) : (
               <button
@@ -418,10 +518,10 @@ export function SwapCard() {
             <div className="mb-3">
               <div className="text-gray-500 mb-1">Tokens:</div>
               <div className="text-gray-300 ml-2">
-                In: <span className="text-blue-400">{tokenIn.slice(0, 10)}...{tokenIn.slice(-6)}</span>
+                In: <span className="text-blue-400">{tokenIn.symbol} ({tokenIn.address.slice(0, 10)}...)</span>
               </div>
               <div className="text-gray-300 ml-2">
-                Out: <span className="text-blue-400">{tokenOut.slice(0, 10)}...{tokenOut.slice(-6)}</span>
+                Out: <span className="text-blue-400">{tokenOut.symbol} ({tokenOut.address.slice(0, 10)}...)</span>
               </div>
             </div>
 
@@ -432,10 +532,10 @@ export function SwapCard() {
                 Router: <span className="text-blue-400">{routerAddress.slice(0, 10)}...{routerAddress.slice(-6)}</span>
               </div>
               <div className="text-gray-300 ml-2">
-                Allowance: <span className="text-blue-400">{allowance ? formatEther(allowance) : "0"} WMON</span>
+                Allowance: <span className="text-blue-400">{allowance ? formatUnits(allowance, tokenIn.decimals) : "0"} {tokenIn.symbol}</span>
               </div>
               <div className="text-gray-300 ml-2">
-                Amount needed: <span className="text-blue-400">{amount || "0"} WMON</span>
+                Amount needed: <span className="text-blue-400">{amount || "0"} {tokenIn.symbol}</span>
               </div>
               <div className="text-gray-300 ml-2">
                 Needs approval: <span className={needsApproval ? "text-yellow-400" : "text-green-400"}>{needsApproval ? "Yes" : "No"}</span>
