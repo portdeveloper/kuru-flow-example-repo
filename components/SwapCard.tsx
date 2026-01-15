@@ -458,7 +458,7 @@ export function SwapCard() {
                       ) : null}
                     </div>
                     <a
-                      href={`https://monadexplorer.com/tx/${swapTxHash}`}
+                      href={`https://monadvision.com/tx/${swapTxHash}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-blue-400 hover:text-blue-300 text-xs"
