@@ -146,8 +146,16 @@ export function WrapCard() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center py-4">
-          <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+        <div className="animate-pulse">
+          <div className="flex justify-between mb-4">
+            <div className="h-4 w-20 bg-gray-700 rounded" />
+            <div className="h-4 w-20 bg-gray-700 rounded" />
+          </div>
+          <div className="bg-gray-800 rounded-xl p-4 mb-4">
+            <div className="h-4 w-24 bg-gray-700 rounded mb-2" />
+            <div className="h-8 w-32 bg-gray-700 rounded" />
+          </div>
+          <div className="h-12 w-full bg-gray-700 rounded-xl" />
         </div>
       ) : !isConnected ? (
         <p className="text-gray-400 text-center py-4">
