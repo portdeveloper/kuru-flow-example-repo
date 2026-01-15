@@ -25,8 +25,15 @@ const ERC20_ABI = [
 ] as const;
 
 export function WrapCard() {
-  const { address, isConnected, isReconnecting } = useAccount();
+  const [mounted, setMounted] = useState(false);
+  const { address, isConnected, status } = useAccount();
+  const isLoading = !mounted || status === "connecting" || status === "reconnecting";
   const { sendTransaction, isPending, data: txHash } = useSendTransaction();
+
+  // Prevent SSR flash
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const [mode, setMode] = useState<"wrap" | "unwrap">("wrap");
   const [amount, setAmount] = useState("");
@@ -138,7 +145,7 @@ export function WrapCard() {
         </button>
       </div>
 
-      {isReconnecting ? (
+      {isLoading ? (
         <div className="flex items-center justify-center py-4">
           <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
         </div>

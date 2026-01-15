@@ -63,8 +63,15 @@ const ERC20_ABI = [
 ] as const;
 
 export function SwapCard() {
-  const { address, isConnected, chainId, isReconnecting } = useAccount();
+  const [mounted, setMounted] = useState(false);
+  const { address, isConnected, chainId, status } = useAccount();
+  const isLoading = !mounted || status === "connecting" || status === "reconnecting";
   const { connect } = useConnect();
+
+  // Prevent SSR flash
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const { disconnect } = useDisconnect();
   const { sendTransaction: sendSwapTx, isPending: isSending, data: swapTxHash } = useSendTransaction();
   const { sendTransaction: sendApproveTx, isPending: isApprovePending, data: approveTxHash } = useSendTransaction();
@@ -273,7 +280,7 @@ export function SwapCard() {
         <h2 className="text-xl font-bold text-white mb-6">Swap</h2>
 
         {/* Connect Wallet */}
-        {isReconnecting ? (
+        {isLoading ? (
           <div className="flex items-center justify-center py-3">
             <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
           </div>
