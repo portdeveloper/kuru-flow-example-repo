@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Kuru Flow Swap Example",
-  description: "Token swap integration with Kuru Flow API and referral fees",
+  title: "Kuru Flow | Swap on Monad",
+  description: "Swap any token on Monad with optimal routing powered by Kuru Flow",
 };
 
 export default function RootLayout({
@@ -25,9 +25,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className={`${geistSans.variable} ${geistMono.variable} font-sans`}>
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -2,6 +2,8 @@
 
 A Next.js example showing how to integrate [Kuru Flow API](https://docs.kuru.io/kuru-flow/flow-overview) for token swaps on Monad mainnet with referral fee support.
 
+**Live Demo:** [example-repo-kuru-flow.vercel.app](https://example-repo-kuru-flow.vercel.app)
+
 ## Features
 
 - Token swap UI with Kuru Flow aggregator
