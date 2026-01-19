@@ -5,8 +5,7 @@ A Next.js example showing how to integrate [Kuru Flow API](https://docs.kuru.io/
 ## Features
 
 - Token swap UI with Kuru Flow aggregator
-- Wrap/Unwrap MON ↔ WMON functionality
-- Tabbed interface with auto-detection (redirects to Wrap if no WMON balance)
+- Native MON support (no wrapping required)
 - Wallet connection via wagmi
 - JWT-based API authentication
 - Referral fee integration to monetize your app
@@ -39,15 +38,17 @@ The app uses Monad mainnet token addresses (already configured):
 ```typescript
 // In components/SwapCard.tsx
 const TOKEN_CONFIG = {
-  WMON: {
-    address: "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A",
-    symbol: "WMON",
+  MON: {
+    address: "0x0000000000000000000000000000000000000000", // Native token
+    symbol: "MON",
     decimals: 18,
+    isNative: true,
   },
   USDC: {
     address: "0x754704Bc059F8C67012fEd69BC8A327a5aafb603",
     symbol: "USDC",
     decimals: 6,
+    isNative: false,
   },
 };
 ```
@@ -66,11 +67,10 @@ Open [http://localhost:3000](http://localhost:3000) to see the swap UI.
 ├── app/
 │   ├── globals.css     # Global styles (Tailwind)
 │   ├── layout.tsx      # Root layout with providers
-│   ├── page.tsx        # Main page with tabbed Swap/Wrap UI
+│   ├── page.tsx        # Main page with swap UI
 │   └── providers.tsx   # Wagmi + React Query providers
 ├── components/
-│   ├── SwapCard.tsx    # Token swap component
-│   └── WrapCard.tsx    # MON ↔ WMON wrap/unwrap component
+│   └── SwapCard.tsx    # Token swap component
 ├── lib/
 │   ├── kuru-flow.ts    # Kuru Flow API client
 │   └── wagmi.ts        # Wagmi config (uses viem/chains monad)
@@ -93,7 +93,7 @@ import { getQuoteWithReferral } from "@/lib/kuru-flow";
 
 const quote = await getQuoteWithReferral(
   userAddress,
-  tokenIn,   // token address
+  tokenIn,   // token address (use 0x0 for native MON)
   tokenOut,  // token address
   amount,    // in smallest token units (use parseUnits)
   jwtToken
@@ -106,29 +106,7 @@ const quote = await getQuoteWithReferral(
 const tx = await sendTransaction({
   to: quote.transaction.to,
   data: quote.transaction.calldata,
-  value: BigInt(quote.transaction.value),
-});
-```
-
-### 4. Wrap/Unwrap MON
-
-The app includes a wrap/unwrap feature for converting native MON to WMON (required for swaps):
-
-```typescript
-const WMON_ADDRESS = "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A";
-
-// Wrap MON → WMON
-sendTransaction({
-  to: WMON_ADDRESS,
-  data: "0xd0e30db0", // deposit()
-  value: amountWei,
-});
-
-// Unwrap WMON → MON
-sendTransaction({
-  to: WMON_ADDRESS,
-  data: "0x2e1a7d4d" + amountHex, // withdraw(uint256)
-  value: BigInt(0),
+  value: BigInt(quote.transaction.value), // Non-zero for native MON swaps
 });
 ```
 
@@ -158,8 +136,8 @@ Base URL: `https://ws.kuru.io`
 | Parameter | Required | Description |
 |-----------|----------|-------------|
 | `userAddress` | Yes | User's wallet address |
-| `tokenIn` | Yes | Token to sell |
-| `tokenOut` | Yes | Token to buy |
+| `tokenIn` | Yes | Token to sell (0x0 for native MON) |
+| `tokenOut` | Yes | Token to buy (0x0 for native MON) |
 | `amount` | Yes | Amount in smallest token units |
 | `autoSlippage` | No | Auto-calculate slippage |
 | `slippageTolerance` | No | Manual slippage (bps) |

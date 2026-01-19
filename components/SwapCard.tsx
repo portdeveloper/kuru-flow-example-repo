@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useAccount, useConnect, useDisconnect, useSendTransaction, useSwitchChain, useReadContract, useWaitForTransactionReceipt } from "wagmi";
+import { useAccount, useConnect, useDisconnect, useSendTransaction, useSwitchChain, useReadContract, useWaitForTransactionReceipt, useBalance } from "wagmi";
 import { injected } from "wagmi/connectors";
 import { parseUnits, formatUnits, encodeFunctionData } from "viem";
 import {
@@ -12,17 +12,22 @@ import {
 } from "@/lib/kuru-flow";
 import { monad } from "@/lib/wagmi";
 
+// Native MON address (zero address represents native token)
+const NATIVE_MON_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
+
 // Token configuration
 const TOKEN_CONFIG = {
-  WMON: {
-    address: "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A" as const,
-    symbol: "WMON",
+  MON: {
+    address: NATIVE_MON_ADDRESS,
+    symbol: "MON",
     decimals: 18,
+    isNative: true,
   },
   USDC: {
     address: "0x754704Bc059F8C67012fEd69BC8A327a5aafb603" as const,
     symbol: "USDC",
     decimals: 6,
+    isNative: false,
   },
 } as const;
 
@@ -90,20 +95,17 @@ export function SwapCard() {
   const isWrongNetwork = isConnected && chainId !== monad.id;
 
   // Token selection state
-  const [tokenInKey, setTokenInKey] = useState<TokenKey>("WMON");
+  const [tokenInKey, setTokenInKey] = useState<TokenKey>("MON");
   const [tokenOutKey, setTokenOutKey] = useState<TokenKey>("USDC");
 
   const tokenIn = TOKEN_CONFIG[tokenInKey];
   const tokenOut = TOKEN_CONFIG[tokenOutKey];
 
-  // Get WMON balance
-  const { data: wmonBalanceRaw } = useReadContract({
-    address: TOKEN_CONFIG.WMON.address,
-    abi: ERC20_ABI,
-    functionName: "balanceOf",
-    args: address ? [address] : undefined,
+  // Get native MON balance
+  const { data: monBalanceData } = useBalance({
+    address,
   });
-  const wmonBalance = wmonBalanceRaw as bigint | undefined;
+  const monBalance = monBalanceData?.value;
 
   // Get USDC balance
   const { data: usdcBalanceRaw } = useReadContract({
@@ -115,8 +117,8 @@ export function SwapCard() {
   const usdcBalance = usdcBalanceRaw as bigint | undefined;
 
   // Get balance for current input token
-  const tokenInBalance = tokenInKey === "WMON" ? wmonBalance : usdcBalance;
-  const tokenOutBalance = tokenOutKey === "WMON" ? wmonBalance : usdcBalance;
+  const tokenInBalance = tokenInKey === "MON" ? monBalance : usdcBalance;
+  const tokenOutBalance = tokenOutKey === "MON" ? monBalance : usdcBalance;
 
   const [amount, setAmount] = useState("");
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
@@ -124,14 +126,17 @@ export function SwapCard() {
   // Get router address from quote, or use default
   const routerAddress = quote?.transaction?.to || DEFAULT_ROUTER_ADDRESS;
 
-  // Check allowance for current input token
+  // Check allowance for current input token (skip for native MON)
   const { data: allowanceRaw, refetch: refetchAllowance } = useReadContract({
-    address: tokenIn.address,
+    address: tokenIn.address as `0x${string}`,
     abi: ERC20_ABI,
     functionName: "allowance",
     args: address ? [address, routerAddress as `0x${string}`] : undefined,
+    query: {
+      enabled: !tokenIn.isNative, // Don't check allowance for native token
+    },
   });
-  const allowance = allowanceRaw as bigint | undefined;
+  const allowance = tokenIn.isNative ? undefined : (allowanceRaw as bigint | undefined);
 
   const [jwtToken, setJwtToken] = useState<string | null>(null);
   const [isLoadingQuote, setIsLoadingQuote] = useState(false);
@@ -196,7 +201,8 @@ export function SwapCard() {
 
   // Parse amount with correct decimals
   const amountWei = amount ? parseUnits(amount, tokenIn.decimals) : BigInt(0);
-  const needsApproval = allowance !== undefined && amountWei > allowance;
+  // Native tokens don't need approval
+  const needsApproval = !tokenIn.isNative && allowance !== undefined && amountWei > allowance;
   const insufficientBalance = tokenInBalance !== undefined && amountWei > tokenInBalance;
 
   // Swap token direction

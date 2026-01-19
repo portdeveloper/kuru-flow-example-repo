@@ -46,7 +46,7 @@ export interface TokenGenerateResponse {
 
 // Your wallet address to receive referral fees
 // TODO: Replace with your own address to receive referral fees
-export const REFERRER_ADDRESS = "0x465b2056D102c124a5F852A2D532BE128f07fb0b";
+export const REFERRER_ADDRESS = "0x1234567890abcdef1234567890abcdef12345678";
 
 // Referral fee in basis points (50 = 0.5%, 100 = 1%)
 export const REFERRER_FEE_BPS = 50;
