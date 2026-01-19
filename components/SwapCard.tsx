@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import {
   useAccount,
-  useConnect,
   useDisconnect,
   useSendTransaction,
   useSwitchChain,
@@ -11,7 +10,7 @@ import {
   useWaitForTransactionReceipt,
   useBalance,
 } from "wagmi";
-import { injected } from "wagmi/connectors";
+import { useAppKit } from "@reown/appkit/react";
 import { parseUnits, formatUnits, encodeFunctionData } from "viem";
 import {
   generateToken,
@@ -91,7 +90,7 @@ export function SwapCard() {
   const [mounted, setMounted] = useState(false);
   const { address, isConnected, chainId, status } = useAccount();
   const isLoading = !mounted || status === "connecting" || status === "reconnecting";
-  const { connect } = useConnect();
+  const { open } = useAppKit();
 
   useEffect(() => {
     setMounted(true);
@@ -298,7 +297,7 @@ export function SwapCard() {
             </div>
           ) : !isConnected ? (
             <Button
-              onClick={() => connect({ connector: injected() })}
+              onClick={() => open()}
               className="w-full"
               size="lg"
             >
