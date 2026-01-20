@@ -24,6 +24,24 @@ export default function Home() {
             >
               Kuru Flow API
             </a>
+            <span className="mx-2 text-muted-foreground/50">•</span>
+            <a
+              href="https://github.com/monad-developers/kuru-flow-example-repo"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:underline underline-offset-4"
+            >
+              Project Code
+            </a>
+            <span className="mx-2 text-muted-foreground/50">•</span>
+            <a
+              href="https://docs.monad.xyz/guides/kuru-flow"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:underline underline-offset-4"
+            >
+              Monad developer docs
+            </a>
           </p>
         </div>
       </div>
