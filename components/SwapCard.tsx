@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import {
   useAccount,
+  useConnect,
   useDisconnect,
   useSendTransaction,
   useSwitchChain,
@@ -10,7 +11,7 @@ import {
   useWaitForTransactionReceipt,
   useBalance,
 } from "wagmi";
-import { useAppKit } from "@reown/appkit/react";
+import { injected } from "wagmi/connectors";
 import { parseUnits, formatUnits, encodeFunctionData } from "viem";
 import {
   generateToken,
@@ -90,7 +91,7 @@ export function SwapCard() {
   const [mounted, setMounted] = useState(false);
   const { address, isConnected, chainId, status } = useAccount();
   const isLoading = !mounted || status === "connecting" || status === "reconnecting";
-  const { open } = useAppKit();
+  const { connect } = useConnect();
 
   useEffect(() => {
     setMounted(true);
@@ -295,65 +296,50 @@ export function SwapCard() {
               <div className="h-[104px] rounded-xl bg-muted animate-pulse" />
               <div className="h-12 rounded-xl bg-muted animate-pulse" />
             </div>
-          ) : !isConnected ? (
-            <Button
-              onClick={() => open()}
-              className="w-full"
-              size="lg"
-            >
-              Connect Wallet
-            </Button>
-          ) : isWrongNetwork ? (
-            <div className="space-y-4">
-              <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>
-                  Please switch to Monad Mainnet to continue
-                </AlertDescription>
-              </Alert>
-              <Button
-                onClick={() => switchChain({ chainId: monad.id })}
-                disabled={isSwitching}
-                className="w-full"
-                size="lg"
-              >
-                {isSwitching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Switch to Monad
-              </Button>
-            </div>
           ) : (
             <div className="space-y-3">
+              {isWrongNetwork && (
+                <Alert variant="destructive" className="mb-2">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription>
+                    Please switch to Monad Mainnet to continue
+                  </AlertDescription>
+                </Alert>
+              )}
               {/* Input Token */}
               <div className="rounded-xl border bg-muted/30 p-4">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-muted-foreground">You pay</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted-foreground">
-                      Balance: {formatBalance(tokenInBalance, tokenIn.decimals)}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        if (tokenInBalance) {
-                          setAmount(formatUnits(tokenInBalance, tokenIn.decimals));
-                        }
-                      }}
-                      className="h-auto py-0.5 px-2 text-sm font-semibold text-primary hover:text-primary/80"
-                    >
-                      MAX
-                    </Button>
-                  </div>
+                  {isConnected && !isWrongNetwork && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-muted-foreground">
+                        Balance: {formatBalance(tokenInBalance, tokenIn.decimals)}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          if (tokenInBalance) {
+                            setAmount(formatUnits(tokenInBalance, tokenIn.decimals));
+                          }
+                        }}
+                        className="h-auto py-0.5 px-2 text-sm font-semibold text-primary hover:text-primary/80"
+                      >
+                        MAX
+                      </Button>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-4">
-                  <Input
+                  <input
                     type="number"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.0"
-                    className="border-0 bg-transparent text-3xl font-bold p-0 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/50"
+                    disabled={!isConnected || isWrongNetwork}
+                    className="min-w-0 flex-1 border-0 bg-transparent text-2xl font-semibold p-0 h-auto outline-none placeholder:text-muted-foreground/40 disabled:cursor-not-allowed disabled:opacity-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
-                  <Badge variant="secondary" className="text-base font-semibold px-3 py-1.5">
+                  <Badge variant="secondary" className="text-base font-semibold px-3 py-1.5 shrink-0">
                     {tokenIn.symbol}
                   </Badge>
                 </div>
@@ -375,12 +361,14 @@ export function SwapCard() {
               <div className="rounded-xl border bg-muted/30 p-4">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-muted-foreground">You receive</span>
-                  <span className="text-sm text-muted-foreground">
-                    Balance: {formatBalance(tokenOutBalance, tokenOut.decimals)}
-                  </span>
+                  {isConnected && !isWrongNetwork && (
+                    <span className="text-sm text-muted-foreground">
+                      Balance: {formatBalance(tokenOutBalance, tokenOut.decimals)}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-4">
-                  <div className="flex-1 text-3xl font-bold">
+                  <div className="min-w-0 flex-1 text-2xl font-semibold truncate">
                     {isLoadingQuote ? (
                       <span className="flex items-center gap-2 text-muted-foreground">
                         <Loader2 className="h-5 w-5 animate-spin" />
@@ -393,19 +381,21 @@ export function SwapCard() {
                       <span className="text-muted-foreground/50">0.0</span>
                     )}
                   </div>
-                  <Badge variant="secondary" className="text-base font-semibold px-3 py-1.5">
+                  <Badge variant="secondary" className="text-base font-semibold px-3 py-1.5 shrink-0">
                     {tokenOut.symbol}
                   </Badge>
                 </div>
               </div>
 
               {/* Fee Info */}
-              <p className="text-sm text-muted-foreground text-center py-1">
-                Includes {REFERRER_FEE_BPS / 100}% referral fee
-              </p>
+              {isConnected && !isWrongNetwork && (
+                <p className="text-sm text-muted-foreground text-center py-1">
+                  Includes {REFERRER_FEE_BPS / 100}% referral fee
+                </p>
+              )}
 
               {/* Error */}
-              {error && (
+              {error && isConnected && (
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>{error}</AlertDescription>
@@ -413,7 +403,7 @@ export function SwapCard() {
               )}
 
               {/* Transaction Status */}
-              {(approveTxHash || swapTxHash) && (
+              {isConnected && (approveTxHash || swapTxHash) && (
                 <div className="rounded-xl border p-4 bg-muted/30">
                   {approveTxHash && !swapTxHash && (
                     <div className="flex items-center gap-2">
@@ -459,7 +449,25 @@ export function SwapCard() {
               )}
 
               {/* Action Button */}
-              {insufficientBalance ? (
+              {!isConnected ? (
+                <Button
+                  onClick={() => connect({ connector: injected() })}
+                  className="w-full"
+                  size="lg"
+                >
+                  Connect Wallet
+                </Button>
+              ) : isWrongNetwork ? (
+                <Button
+                  onClick={() => switchChain({ chainId: monad.id })}
+                  disabled={isSwitching}
+                  className="w-full"
+                  size="lg"
+                >
+                  {isSwitching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Switch to Monad
+                </Button>
+              ) : insufficientBalance ? (
                 <Button disabled className="w-full" size="lg">
                   Insufficient {tokenIn.symbol} Balance
                 </Button>
